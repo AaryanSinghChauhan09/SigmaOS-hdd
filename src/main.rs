@@ -1,20 +1,15 @@
-//! SigmaOS-hdd — CLI over the persistent hdd-item store.
+//! SigmaOS-hdd CLI — disk inventory + SMART health.
 //!
-//! Commands:
-//!   hdd-item add <id> <name> [kind] [detail]
-//!   hdd-item list
-//!   event add <id> <subject> [detail] [timestamp]
-//!   event list
-//!   stats
+//!   hdd list                 Block devices (lsblk)
+//!   hdd disks                Whole disks only
+//!   hdd smart DEV            SMART health for /dev/X
+//!   hdd health               SMART health for all disks
 //!
-//! Store location: `--store PATH`, `$SIGMAOS_HDD_STORE`, else
-//! `$XDG_STATE_HOME/sigmaos/hdd.db`.
+//! Env: SIGMAOS_LSBLK, SIGMAOS_SMARTCTL.
 
-use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use hdd::{Event, Hdd, HddItem};
+use hdd::{disks, human_size, list_devices, smart_health};
 
 fn fail(msg: impl std::fmt::Display) -> ExitCode {
     eprintln!("sigmaos-hdd: {msg}");
@@ -23,142 +18,121 @@ fn fail(msg: impl std::fmt::Display) -> ExitCode {
 
 fn usage() -> ! {
     eprintln!(
-        "usage: sigmaos-hdd [--store PATH] <command>\n\
+        "usage: sigmaos-hdd <command>\n\
          \n\
          commands:\n\
-         \x20 hdd-item add <id> <name> [kind] [detail]\n\
-         \x20 hdd-item list\n\
-         \x20 event add <id> <subject> [detail] [timestamp]\n\
-         \x20 event list\n\
-         \x20 stats"
+         \x20 list\n\
+         \x20 disks\n\
+         \x20 smart DEV\n\
+         \x20 health"
     );
     std::process::exit(2);
 }
 
-fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
-    let mut path = std::env::var("SIGMAOS_HDD_STORE")
-        .map(PathBuf::from)
-        .ok()
-        .or_else(|| {
-            std::env::var("XDG_STATE_HOME")
-                .ok()
-                .map(|d| PathBuf::from(d).join("sigmaos/hdd.db"))
-        })
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .map(|h| PathBuf::from(h).join(".local/state/sigmaos/hdd.db"))
-        })
-        .unwrap_or_else(|| PathBuf::from("hdd.db"));
-    let mut rest = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if a == "--store" {
-            match it.next() {
-                Some(p) => path = PathBuf::from(p),
-                None => return Err(fail("--store requires a path")),
-            }
-        } else {
-            rest.push(a.clone());
-        }
-    }
-    Ok((path, rest))
+fn print_device(d: &hdd::BlockDevice) {
+    let kind = if d.rota == Some(true) {
+        "HDD"
+    } else if d.rota == Some(false) {
+        "SSD"
+    } else {
+        "?"
+    };
+    println!(
+        "{}\t{}\t{}\t{}\t{}\t{}",
+        d.name,
+        human_size(d.size_bytes),
+        d.type_,
+        kind,
+        d.model.clone().unwrap_or_default(),
+        d.mountpoint.clone().unwrap_or_default()
+    );
 }
 
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+fn print_health(dev: &str) {
+    match smart_health(dev) {
+        Ok(h) => {
+            println!("{}: {}", dev, h.overall.as_deref().unwrap_or("unknown"));
+            if let Some(t) = h.temperature {
+                println!("  temp: {}°C", t);
+            }
+            if let Some(hs) = h.power_on_hours {
+                println!("  power-on hours: {}", hs);
+            }
+            if let Some(w) = h.wear_leveling_count {
+                println!("  wear used: {}%", w);
+            }
+            if let Some(r) = h.reallocated_sectors {
+                println!("  reallocated sectors: {}", r);
+            }
+            if let Some(p) = h.pending_sectors {
+                println!("  pending sectors: {}", p);
+            }
+        }
+        Err(e) => println!("{}: {}", dev, e),
+    }
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") {
+    if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
         usage();
     }
-    let (path, rest) = match store_path(&args) {
-        Ok(v) => v,
-        Err(code) => return code,
-    };
-    let mut store = match Hdd::load_from(&path) {
-        Ok(s) => s,
-        Err(e) => return fail(format!("cannot load {}: {e}", path.display())),
-    };
-    let (cmd, rest) = match rest.split_first() {
-        Some((c, sub)) => (c.as_str(), sub),
-        None => usage(),
-    };
-
-    let mut dirty = false;
-    match cmd {
-        "hdd-item" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, name) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(n)) => (i.clone(), n.clone()),
-                    _ => usage(),
-                };
-                let kind = rest.get(3).cloned().unwrap_or_else(|| "default".into());
-                let detail = rest.get(4).cloned().unwrap_or_default();
-                match store.add_hdd_item(HddItem {
-                    id,
-                    name,
-                    kind,
-                    detail,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+    match args[0].as_str() {
+        "list" => match list_devices() {
+            Ok(devs) => {
+                for d in devs {
+                    print_device(&d);
                 }
+                ExitCode::SUCCESS
             }
-            Some("list") => {
-                for it in store.hdd_items() {
-                    println!("{}\t{}\t{}\t{}", it.id, it.name, it.kind, it.detail);
-                }
-            }
-            _ => usage(),
+            Err(e) => fail(e),
         },
-        "event" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, subject) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(s)) => (i.clone(), s.clone()),
-                    _ => usage(),
-                };
-                let detail = rest.get(3).cloned().unwrap_or_default();
-                let timestamp = match rest.get(4) {
-                    Some(t) => match t.parse::<u64>() {
-                        Ok(v) => v,
-                        Err(_) => return fail(format!("invalid timestamp: {t}")),
-                    },
-                    None => now(),
-                };
-                match store.add_event(Event {
-                    id,
-                    subject,
-                    detail,
-                    timestamp,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+        "disks" => match disks() {
+            Ok(devs) => {
+                for d in devs {
+                    print_device(&d);
                 }
+                ExitCode::SUCCESS
             }
-            Some("list") => {
-                for e in store.events() {
-                    println!("{}\t{}\t{}\t{}", e.id, e.subject, e.timestamp, e.detail);
-                }
-            }
-            _ => usage(),
+            Err(e) => fail(e),
         },
-        "stats" => {
-            println!("hdd-items: {}", store.hdd_item_count());
-            println!("events: {}", store.event_count());
+        "smart" => {
+            let Some(dev) = args.get(1) else { usage() };
+            match smart_health(dev) {
+                Ok(h) => {
+                    println!("{}: {}", dev, h.overall.as_deref().unwrap_or("unknown"));
+                    if let Some(t) = h.temperature {
+                        println!("  temp: {}°C", t);
+                    }
+                    if let Some(hs) = h.power_on_hours {
+                        println!("  power-on hours: {}", hs);
+                    }
+                    if let Some(w) = h.wear_leveling_count {
+                        println!("  wear used: {}%", w);
+                    }
+                    if let Some(r) = h.reallocated_sectors {
+                        println!("  reallocated sectors: {}", r);
+                    }
+                    if let Some(p) = h.pending_sectors {
+                        println!("  pending sectors: {}", p);
+                    }
+                    if let Some(c) = h.crc_errors {
+                        println!("  CRC errors: {}", c);
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(e),
+            }
         }
+        "health" => match disks() {
+            Ok(devs) => {
+                for d in devs {
+                    print_health(&d.path);
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e),
+        },
         _ => usage(),
     }
-
-    if dirty {
-        if let Err(e) = store.save_to(&path) {
-            return fail(format!("cannot save {}: {e}", path.display()));
-        }
-    }
-    ExitCode::SUCCESS
 }
