@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-hdd CLI — disk inventory + SMART health.
 //!
 //!   hdd list                 Block devices (lsblk)

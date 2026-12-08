@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-hdd: real disk inventory and health (smartctl/lsblk).
 //!
 //! Enumerates block devices via `lsblk -b -P -o ...`, reads SMART
