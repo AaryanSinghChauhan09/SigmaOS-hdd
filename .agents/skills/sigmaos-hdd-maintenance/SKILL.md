@@ -1,6 +1,6 @@
 ---
 name: sigmaos-hdd-maintenance
-description: Maintain SigmaOS-hdd (system): HDD component for SigmaOS
+description: "Maintain SigmaOS-hdd (system): HDD component for SigmaOS"
 ---
 
 # SigmaOS-hdd Maintenance & Parity Skill
