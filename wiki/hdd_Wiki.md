@@ -1,6 +1,6 @@
 # SigmaOS-hdd Component Wiki
 
-HDD component for SigmaOS
+real disk inventory and health (smartctl/lsblk)
 
 ## Overview
 
