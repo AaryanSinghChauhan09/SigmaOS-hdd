@@ -3,7 +3,7 @@ name = "SigmaOS-hdd"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "HDD component for SigmaOS"
+description = "real disk inventory and health (smartctl/lsblk)"
 upstream = []
 
 [contract]
