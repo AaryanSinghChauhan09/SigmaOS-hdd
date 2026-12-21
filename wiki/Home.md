@@ -4,7 +4,7 @@ HDD component for SigmaOS
 
 ## Overview
 
-`SigmaOS-hdd` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-hdd` — real disk inventory and health (smartctl/lsblk). It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
