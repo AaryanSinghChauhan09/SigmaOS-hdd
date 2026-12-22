@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** HDD component for SigmaOS
+- **Description:** real disk inventory and health (smartctl/lsblk)
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-hdd` · Version `0.1.0` · Kind `common_lib` · Category `Developer Tools`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No

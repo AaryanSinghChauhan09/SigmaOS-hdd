@@ -1,6 +1,6 @@
 # SigmaOS-hdd
 
-- **Description:** HDD component for SigmaOS
+- **Description:** real disk inventory and health (smartctl/lsblk)
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~434 non-empty LOC
 - **Tests:** `tests/` present
