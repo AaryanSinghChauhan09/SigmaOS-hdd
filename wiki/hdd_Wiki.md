@@ -6,7 +6,7 @@ real disk inventory and health (smartctl/lsblk)
 
 SigmaOS-hdd is a SigmaOS component. **Language:** rust · **Tier:** 2 · **Stability:** beta
 
-**Provides:** `component`
+**Provides:** `sigmaos-hdd`
 
 **Depends on:** `SigmaOS-system`
 
