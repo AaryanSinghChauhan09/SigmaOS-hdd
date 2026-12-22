@@ -3,7 +3,7 @@ name = "SigmaOS-hdd"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "SigmaOS hdd component"
+description = "real disk inventory and health (smartctl/lsblk)"
 
 [lib]
 name = "hdd"
